@@ -9,9 +9,9 @@
 // deliberate and does NOT contradict the no-cron-for-backfill rule: these poll a
 // cheap static JSON cache for CURRENT events, they don't bulk-walk history.
 //
-// Request body: { "base": "https://wmucc.wfdf.sport" }
-//   base = any modern WFDF event root — a subdomain (https://wmucc.wfdf.sport)
-//   OR a path event (https://results.wfdf.sport/wjuc-2026). The heartbeat at
+// Request body: { "base": "https://results.wfdf.sport/wjuc-2026" }
+//   base = any modern WFDF event root on an allow-listed host (hosts.ts). The
+//   old subdomain events now 301 to results.wfdf.sport/. The heartbeat at
 //   {base}/live/data/_heartbeat.json self-describes season + static path.
 //
 // Data model (see memory project_wfdf_results_source):
@@ -23,10 +23,19 @@
 // Only MODERN events (2025+) use this static cache. Legacy (≤2024) events run
 // Ultiorganizer HTML and need a different scraper — this function 400s on them.
 //
+// Auth (2026-11-28): the caller's bearer must work as a secret key against the
+// Auth admin API before anything runs — verify_jwt alone let any signed-in
+// user's JWT drive service-role writes here. Deployed with verify_jwt OFF like
+// its siblings, so the cron's raw sb_secret key reaches this check.
+// Every fetch goes through fetchResults (hosts.ts): an exact WFDF host
+// allow-list, re-checked on each redirect hop. Heartbeat paths joined onto the
+// origin must be root-relative and stay on it.
+//
 // Auto-injected by Supabase: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { ingestLegacy, type LegacyIngestConfig } from './legacy.ts';
+import { assertSeasonLocation, fetchResults, isResultsHost } from './hosts.ts';
 
 const UA = 'Mozilla/5.0 (the-layout/wfdf-ingest)';
 const FETCH_DELAY_MS = 120; // polite pacing between the per-team roster fetches
@@ -59,7 +68,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function getJson(url: string): Promise<any> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+      const res = await fetchResults(url, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
       const ct = res.headers.get('content-type') || '';
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
       // The SPA returns an HTML 200 fallback for missing files — reject those.
@@ -94,25 +103,46 @@ function eventBase(e: { source_origin?: string | null; static_base?: string | nu
  * heartbeat actually resolved (`res.url` reflects the final URL after redirects).
  * Returns null when the base is already canonical or the probe fails.
  *
- * Same host allow-list as candidateEventUrls: a redirect is attacker-influenced
- * input in the same way a link is, so it must not be able to point the ingest
- * at an arbitrary host.
+ * fetchResults holds every hop to the WFDF host allow-list, so a redirect can't
+ * point the ingest at an arbitrary host.
  */
 async function resolveCanonicalBase(base: string): Promise<string | null> {
   try {
     const probe = `${base}/live/data/_heartbeat.json`;
-    const res = await fetch(probe, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    const res = await fetchResults(probe, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
     if (!res.ok) return null;
-    const finalUrl = new URL(res.url);
-    if (!/(^|\.)wfdf\.sport$/i.test(finalUrl.hostname) && !/(^|\.)sport$/i.test(finalUrl.hostname)) {
-      return null;
-    }
     // Strip the probe suffix to get back to the event base.
     const resolved = res.url.replace(/\/live\/data\/_heartbeat\.json.*$/, '');
     return resolved.replace(/\/$/, '') || null;
   } catch {
     return null;
   }
+}
+
+/** A heartbeat path (STATIC_CACHE_BASE_URL, HOME_LOGO_PATH) joined onto the
+ *  origin, or null unless it is root-relative and stays on that origin. Raw
+ *  concatenation let "@evil.example/x" turn the origin into userinfo. Returns
+ *  the normalized href, so the stored path can't carry "//host" or raw
+ *  whitespace/quotes into a later new URL(path, origin) or an <img src>. */
+function sameOriginUrl(origin: string, path: unknown): string | null {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return null;
+  try {
+    const u = new URL(`${origin}${path}`);
+    return u.origin === origin && !u.pathname.startsWith('//') ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the bearer is a secret/service-role key for this project: only
+ *  those can call the Auth admin API. */
+async function callerHoldsSecretKey(req: Request): Promise<boolean> {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = /^Bearer\s+(\S+)$/i.exec(req.headers.get('Authorization') ?? '')?.[1];
+  if (!url || !key) return false;
+  const caller = createClient(url, key, { auth: { persistSession: false } });
+  const { error } = await caller.auth.admin.listUsers({ page: 1, perPage: 1 });
+  return !error;
 }
 
 /**
@@ -124,7 +154,7 @@ async function resolveCanonicalBase(base: string): Promise<string | null> {
  *
  * Everything else is rejected: anchors, mailto/javascript, the bare origin, and
  * any off-site host (the index also links Google Sheets). Restricting to
- * *.wfdf.sport / *.sport keeps a compromised or edited index from pointing our
+ * isResultsHost keeps a compromised or edited index from pointing our
  * fetcher at an arbitrary host — this value is used to build fetch URLs, so it
  * must not be attacker-steerable into SSRF against an internal address.
  */
@@ -142,9 +172,8 @@ function candidateEventUrls(html: string, indexUrl: string): string[] {
     } catch {
       continue;
     }
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') continue;
     // Only the WFDF results estate — never an arbitrary third-party host.
-    if (!/(^|\.)wfdf\.sport$/i.test(u.hostname) && !/(^|\.)sport$/i.test(u.hostname)) continue;
+    if (!isResultsHost(u.href)) continue;
     // Drop query/hash; an event base is a bare path.
     u.search = '';
     u.hash = '';
@@ -200,7 +229,7 @@ interface IngestResult {
   goalLogRows: number;
 }
 
-async function ingest(base: string, seasonOverride?: string): Promise<IngestResult> {
+async function ingest(base: string, seasonOverride?: string, repoint = false): Promise<IngestResult> {
   const supabase = db();
   let cleanBase = base.replace(/\/$/, '');
 
@@ -236,7 +265,7 @@ async function ingest(base: string, seasonOverride?: string): Promise<IngestResu
   if (!seasonId) {
     // Scrape the schedule page for its season= param.
     try {
-      const html = await (await fetch(`${cleanBase}/?view=games`, {
+      const html = await (await fetchResults(`${cleanBase}/?view=games`, {
         headers: { 'User-Agent': UA, Accept: 'text/html' },
       })).text();
       const m = html.match(/[?&](?:sel)?season=([A-Za-z0-9_-]+)/);
@@ -250,7 +279,10 @@ async function ingest(base: string, seasonOverride?: string): Promise<IngestResu
   // event path — a subdomain event (https://x.wfdf.sport) uses /live/data/, a
   // path event (https://results.wfdf.sport/aouc) uses /aouc/live/data/.
   const pathPrefix = new URL(cleanBase).pathname.replace(/\/$/, ''); // '' or '/aouc'
-  const staticBase = `${origin}${cfg.STATIC_CACHE_BASE_URL || `${pathPrefix}/live/data/`}`;
+  const staticBase = sameOriginUrl(origin, cfg.STATIC_CACHE_BASE_URL || `${pathPrefix}/live/data/`);
+  if (!staticBase) throw new Error(`heartbeat STATIC_CACHE_BASE_URL is not a path on ${origin}`);
+  const staticPath = staticBase.slice(origin.length);
+  await assertSeasonLocation(supabase, seasonId, origin, staticPath, repoint);
   const dataUrl = (entity: string) => `${staticBase}${seasonId}_${entity}.json?cb=${Date.now()}`;
 
   // 2. Reference = master join.
@@ -285,7 +317,7 @@ async function ingest(base: string, seasonOverride?: string): Promise<IngestResu
         start_date: (season.starttime || '').slice(0, 10) || null,
         end_date: (season.endtime || '').slice(0, 10) || null,
         is_national_teams: isNational,
-        logo_url: cfg.HOME_LOGO_PATH ? `${origin}${cfg.HOME_LOGO_PATH}` : null,
+        logo_url: sameOriginUrl(origin, cfg.HOME_LOGO_PATH),
         source_origin: origin,
         // Store the DERIVED static path, not the raw config value. Minimal
         // heartbeats (app_version 1.8.x, e.g. AOUC 2025) carry no config, so
@@ -293,7 +325,7 @@ async function ingest(base: string, seasonOverride?: string): Promise<IngestResu
         // event the row was ("https://results.wfdf.sport" + null tells you
         // nothing about /aouc). The derived form always identifies the event,
         // which both the live-refresh and discovery-dedup paths depend on.
-        static_base: staticBase.startsWith(origin) ? staticBase.slice(origin.length) : staticBase,
+        static_base: staticPath,
         last_scraped_at: new Date().toISOString(),
         last_scraped_status: 'ok',
         updated_at: new Date().toISOString(),
@@ -681,6 +713,9 @@ Deno.serve(async (req) => {
       headers: { 'Content-Type': 'application/json' },
     });
   }
+  if (!(await callerHoldsSecretKey(req))) {
+    return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+  }
   let body: any = {};
   try {
     body = await req.json();
@@ -708,12 +743,15 @@ Deno.serve(async (req) => {
   if (body?.dispatch === 'discover') {
     const supabase = db();
     const indexUrl = typeof body?.index === 'string' ? body.index : 'https://results.wfdf.sport/';
+    if (!isResultsHost(indexUrl)) {
+      return Response.json({ ok: false, error: 'index must be a WFDF results URL' }, { status: 400 });
+    }
     // Cap the crawl so a source change can't turn this into an unbounded fan-out.
     const MAX_CANDIDATES = 40;
 
     let html = '';
     try {
-      const res = await fetch(indexUrl, { headers: { 'User-Agent': UA, Accept: 'text/html' } });
+      const res = await fetchResults(indexUrl, { headers: { 'User-Agent': UA, Accept: 'text/html' } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       html = await res.text();
     } catch (err) {
@@ -767,7 +805,9 @@ Deno.serve(async (req) => {
         skippedLegacy++;
         continue;
       }
-      const seasonId = String(hb?.config?.LIVE_SEASON_ID ?? '').trim();
+      // Sanitized exactly like ingest() before its season_id upsert, or
+      // "wucc_2026" misses the stored "wucc2026" and re-ingests over it.
+      const seasonId = String(hb?.config?.LIVE_SEASON_ID ?? '').replace(/[^a-zA-Z0-9]/g, '');
       if (seasonId) {
         if (knownSeasons.has(seasonId.toLowerCase())) {
           skippedKnown++;
@@ -798,9 +838,17 @@ Deno.serve(async (req) => {
       await sleep(FETCH_DELAY_MS);
     }
 
+    // Any failed ingest fails the run (500, ok:false) so check_cron_health logs
+    // it; a 200 with a buried `failed` list went unnoticed.
+    if (failed.length) {
+      console.error(
+        `[wfdf-ingest] discover: ${failed.length} of ${candidates.length} candidates failed: ` +
+          failed.map((f) => f.base).join(', '),
+      );
+    }
     return new Response(
       JSON.stringify({
-        ok: true,
+        ok: failed.length === 0,
         mode: 'dispatch-discover',
         candidates: candidates.length,
         discovered,
@@ -808,7 +856,7 @@ Deno.serve(async (req) => {
         skippedLegacy,
         failed,
       }),
-      { headers: { 'Content-Type': 'application/json' } },
+      { status: failed.length ? 500 : 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
 
@@ -896,15 +944,26 @@ Deno.serve(async (req) => {
         console.error(`[wfdf-ingest] live re-ingest failed for ${e.slug}:`, err);
       }
     }
-    return new Response(JSON.stringify({ ok: true, mode: 'dispatch-live', liveEvents: live.length, farWindow: farRows?.length ?? 0, farRefreshed: far.length, results }), {
+    // Any failed event fails the run (500, ok:false) so check_cron_health logs
+    // it. A host/guard refusal (WFDF moving a live event) otherwise stalled the
+    // event silently behind a 200. The other events still refreshed.
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length) {
+      console.error(
+        `[wfdf-ingest] live: ${failed.length} of ${results.length} events failed: ` +
+          failed.map((r) => r.slug).join(', '),
+      );
+    }
+    return new Response(JSON.stringify({ ok: failed.length === 0, mode: 'dispatch-live', liveEvents: live.length, farWindow: farRows?.length ?? 0, farRefreshed: far.length, failed: failed.length, results }), {
+      status: failed.length ? 500 : 200,
       headers: { 'Content-Type': 'application/json' },
     });
   }
 
   const base = body?.base;
-  if (!base || typeof base !== 'string' || !/^https?:\/\//.test(base)) {
+  if (!base || typeof base !== 'string' || !isResultsHost(base)) {
     return new Response(
-      JSON.stringify({ error: 'body must be { base: "https://<event>.wfdf.sport" }' }),
+      JSON.stringify({ error: 'body must be { base: "https://results.wfdf.sport/<event>" }' }),
       { status: 400, headers: { 'Content-Type': 'application/json' } },
     );
   }
@@ -915,6 +974,8 @@ Deno.serve(async (req) => {
     // caller may pass an explicit `legacy` config to override auto-detection
     // (e.g. to force the season param for a year-less slug).
     const legacyOverride = body?.legacy as Partial<LegacyIngestConfig> | undefined;
+    // Operator-only: lets this call move a known season to a new location.
+    const repoint = body?.repoint === true;
     const cleanBase = base.replace(/\/$/, '');
     let hb: any = null;
     if (!legacyOverride) {
@@ -922,7 +983,7 @@ Deno.serve(async (req) => {
     }
 
     if (hb && !legacyOverride) {
-      const result = await ingest(base, body?.season);
+      const result = await ingest(base, body?.season, repoint);
       return new Response(JSON.stringify({ ok: true, mode: 'modern', ...result }), {
         headers: { 'Content-Type': 'application/json' },
       });
@@ -941,7 +1002,8 @@ Deno.serve(async (req) => {
         { status: 422, headers: { 'Content-Type': 'application/json' } },
       );
     }
-    const result = await ingestLegacy(db(), cfg);
+    // Always the allow-listed body base: a `legacy` override may carry its own.
+    const result = await ingestLegacy(db(), { ...cfg, base: cleanBase }, repoint);
     return new Response(JSON.stringify({ ok: true, mode: 'legacy', ...result }), {
       headers: { 'Content-Type': 'application/json' },
     });
@@ -971,7 +1033,7 @@ async function resolveLegacyConfig(
     // (the bare root redirects to a Teams page titled just "Teams").
     let html = '';
     try {
-      const res = await fetch(`${base}/?view=games`, {
+      const res = await fetchResults(`${base}/?view=games`, {
         headers: { 'User-Agent': UA, Accept: 'text/html' },
       });
       html = await res.text();

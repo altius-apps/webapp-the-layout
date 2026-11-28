@@ -28,7 +28,8 @@
  *
  * WUL (wul_players, 2022–present):
  *   Everything PUL has, uniformly across all seasons, PLUS total yards,
- *   completed hucks, and callahans. plus_minus can be fractional (.5).
+ *   completed hucks. No callahans: the old ingest's "callahans" were stalls
+ *   (moved to wul_players.stalls 2026-11-27). plus_minus can be fractional (.5).
  *
  * WEIGHTS — same philosophy as the UFA engine (see rating.ts):
  *   scoring output (goals/assists/blocks) at 1.0, net impact (+/−) at 0.7,
@@ -94,7 +95,7 @@ export const WUL_DIMS: LeagueDim[] = [
 // ─── Baked baselines ───────────────────────────────────────────────────────
 // Computed by `npx tsx scripts/backfill-twelve-oh-league.ts <league>` over the
 // league's full history; paste the printed block here after each re-run (same
-// convention as BAKED_BASELINE in rating.ts). Last baked 2026-07-06.
+// convention as BAKED_BASELINE in rating.ts). Last baked 2026-11-28 (WUL).
 
 export const PUL_BAKED_BASELINE: LeagueBaseline = {
   // 1,104 qualifying player-seasons (≥3 GP), PUL 2023-2026.
@@ -124,11 +125,11 @@ export const WUL_BAKED_BASELINE: LeagueBaseline = {
     yardsTotal: { mean: 904.8388, std: 705.8045 },
     hucksCompleted: { mean: 1.9865, std: 3.2033 },
     touches: { mean: 88.1387, std: 78.3748 },
-    callahans: { mean: 0.2128, std: 0.4872 },        // winsorized at 10
+    callahans: { mean: 0.0000, std: 0.0000 },        // source has none (old values were stalls) → dim skipped
     pointsPlayed: { mean: 74.0484, std: 32.8900 },
   },
   // [P0, P50, P75, P90, P95, P99, P99.5, P99.9, P100]
-  anchors: [-5.0386, -0.7462, 1.6897, 4.3888, 6.6469, 12.3195, 13.6184, 18.0543, 23.6440],
+  anchors: [-4.9075, -0.7439, 1.6341, 4.1757, 6.6664, 11.5172, 13.0712, 17.6391, 23.7751],
 };
 
 // ─── Elite-score boost (PUL/WUL only) ────────────────────────────────────────

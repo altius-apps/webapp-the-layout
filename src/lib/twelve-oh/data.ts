@@ -55,6 +55,7 @@ interface DbPlayerRow {
   drops: number;
   turnovers: number;        // UFA: throwaways; PUL/WUL: combined turnovers
   callahans: number;
+  stalls: number;           // WUL only (its source has no callahans)
   points_played: number;
   hucks_completed: number;
   touches: number | null;   // PUL/WUL only (null = not tracked that season)
@@ -125,7 +126,8 @@ export interface TwelveOhPlayer {
   plusMinus: number;
   drops: number;                  // UFA only
   throwaways: number;             // UFA: throwaways; PUL/WUL: combined turnovers
-  callahans: number;              // UFA + WUL
+  callahans: number;              // UFA only
+  stalls: number;                 // WUL only (its source has no callahans)
   pointsPlayed: number;
   touches: number | null;         // PUL/WUL; null = not tracked that season
   yardsTotal: number;             // WUL only (source doesn't split throw/receive)
@@ -177,7 +179,7 @@ const PLAYER_SELECT =
   'league, player_id, name, team_slug, team_abbr, year, ' +
   'games_played, goals, assists, blocks, hockey_assists, ' +
   'completion_pct, yards_thrown, yards_received, plus_minus, ' +
-  'drops, turnovers, callahans, points_played, ' +
+  'drops, turnovers, callahans, stalls, points_played, ' +
   'hucks_completed, touches, o_points, d_points, ' +
   'player_score';
 
@@ -205,6 +207,7 @@ function mapPlayerRow(r: DbPlayerRow): TwelveOhPlayer {
     drops: r.drops ?? 0,
     throwaways: r.turnovers ?? 0,
     callahans: r.callahans ?? 0,
+    stalls: r.stalls ?? 0,
     pointsPlayed: r.points_played ?? 0,
     touches: r.touches != null ? Number(r.touches) : null,
     hucksCompleted: r.hucks_completed ?? 0,

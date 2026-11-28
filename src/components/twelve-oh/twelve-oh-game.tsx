@@ -235,7 +235,7 @@ function StatGrid({ player }: { player: TwelveOhPlayer }) {
         <StatCell label="G"   value={player.goals} />
         <StatCell label="A"   value={player.assists} />
         <StatCell label="Blk" value={player.blocks} />
-        <StatCell label="Cal" value={player.callahans} />
+        <StatCell label="Stl" value={player.stalls} />
         <StatCell label="+/−" value={player.plusMinus > 0 ? `+${player.plusMinus}` : player.plusMinus} />
         <StatCell label="TO"  value={player.throwaways} negative />
         <StatCell label="Yds" value={player.yardsTotal.toLocaleString()} />
@@ -1281,7 +1281,8 @@ export function TwelveOhGame({ teamYearsByLeague, teamDisplay }: TwelveOhGamePro
                   <span>A=Assists</span>
                   {league === 'ufa' && <span>HA=Hockey&nbsp;Assists</span>}
                   <span>Blk=Blocks</span>
-                  {league !== 'pul' && <span>Cal=Callahans</span>}
+                  {league === 'ufa' && <span>Cal=Callahans</span>}
+                  {league === 'wul' && <span>Stl=Stalls</span>}
                   <span>+/−=Plus&nbsp;Minus</span>
                   {league === 'ufa' && (
                     <>

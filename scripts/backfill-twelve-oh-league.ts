@@ -127,6 +127,7 @@ interface SourceRow {
   plus_minus: number | string;
   // WUL only
   callahans?: number;
+  stalls?: number;
   hucks_completed?: number;
   yards_total?: number;
 }
@@ -251,6 +252,7 @@ function toDbRow(s: Candidate & { playerScore: number }) {
     d_points: s.row.d_points ?? 0,
     points_played: s.stats.pointsPlayed,
     callahans: s.stats.callahans ?? 0,
+    stalls: s.row.stalls ?? 0,                 // WUL display only, not a dim
     hucks_completed: s.stats.hucksCompleted ?? 0,
     yards_thrown: 0,
     yards_received: s.stats.yardsTotal ?? 0,   // WUL total yards (not split)

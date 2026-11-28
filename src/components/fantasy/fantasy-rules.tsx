@@ -40,7 +40,7 @@ export function FantasyRulesContent({
   if (mode === 'event') {
     return <EventRulesContent headingId={headingId} playerLeague={playerLeague} competition={competition} />;
   }
-  // PUL doesn't record callahans; WUL's are held out until the data is checked.
+  // Neither PUL nor WUL records callahans (WUL's old "callahans" were stalls).
   const rows =
     playerLeague === 'pul' || playerLeague === 'wul' ? SCORING_ROWS.filter((r) => r.stat !== 'Callahan') : SCORING_ROWS;
   return (

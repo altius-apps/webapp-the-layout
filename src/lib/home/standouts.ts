@@ -123,6 +123,9 @@ interface RawLine {
   /** Callahans in the game — each is a defensive score, the rarest highlight;
    *  weighted heavily so a callahan line ranks up and gets acknowledged. */
   callahans?: number;
+  /** WUL stalls on the mark — display only; the source's +/- already counts
+   *  them, so they carry no perf weight of their own. */
+  stalls?: number | null;
 }
 
 /** Weighted performance score. See file header for the model + rationale. */
@@ -519,7 +522,7 @@ interface ProStatRow {
   total_yards?: number | null;
   completions?: number | null;
   throws?: number | null;
-  callahans?: number | null;
+  stalls?: number | null;
 }
 
 async function proStandouts(league: 'pul' | 'wul', now: number): Promise<StandoutLine[]> {
@@ -547,7 +550,7 @@ async function proStandouts(league: 'pul' | 'wul', now: number): Promise<Standou
   const gameIds = [...gameMeta.keys()];
   const cols =
     league === 'wul'
-      ? 'game_id, team_id, player_name, goals, assists, blocks, turnovers, plus_minus, total_yards, completions, throws, callahans'
+      ? 'game_id, team_id, player_name, goals, assists, blocks, turnovers, plus_minus, total_yards, completions, throws, stalls'
       : 'game_id, team_id, player_name, goals, assists, blocks, turnovers, plus_minus';
   const { data: rows } = await db.from(statsTable).select(cols).in('game_id', gameIds).range(0, 4999);
   const statRows = (rows ?? []) as unknown as ProStatRow[];
@@ -575,7 +578,6 @@ async function proStandouts(league: 'pul' | 'wul', now: number): Promise<Standou
       totalYards,
       completions: league === 'wul' ? r.completions ?? null : null,
       throwsAttempted: league === 'wul' ? r.throws ?? null : null,
-      callahans: league === 'wul' ? r.callahans ?? 0 : 0,
     });
     const meta = gameMeta.get(r.game_id);
     const ts = meta?.ts ?? now;
@@ -597,9 +599,10 @@ async function proStandouts(league: 'pul' | 'wul', now: number): Promise<Standou
         goals: r.goals, assists: r.assists, blocks: r.blocks, plusMinus: r.plus_minus,
         totalYards, completions: league === 'wul' ? r.completions ?? null : null,
         throwsAttempted: league === 'wul' ? r.throws ?? null : null,
+        stalls: league === 'wul' ? r.stalls ?? null : null,
       }),
       awardWatch: null, // award watch is UFA-only for now
-      callahan: league === 'wul' ? (r.callahans ?? 0) > 0 : false,
+      callahan: false, // neither source records callahans
       perf,
       ts,
     };
@@ -737,6 +740,9 @@ function buildStats(l: RawLine): StandoutStat[] {
   ];
   if (l.totalYards != null && l.totalYards > 0) {
     out.push({ label: 'Yds', value: String(Math.round(l.totalYards)) });
+  }
+  if (l.stalls != null && l.stalls > 0) {
+    out.push({ label: 'Stl', value: String(l.stalls) });
   }
   if (l.throwsAttempted != null && l.throwsAttempted >= 10 && l.completions != null) {
     const pct = Math.round((100 * l.completions) / l.throwsAttempted);

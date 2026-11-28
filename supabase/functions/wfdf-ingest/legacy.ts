@@ -12,6 +12,7 @@
 // See memory project_wfdf_results_source for the full contract.
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { assertSeasonLocation, fetchResults } from './hosts.ts';
 
 const UA = 'Mozilla/5.0 (the-layout/wfdf-ingest)';
 const ROSTER_CONCURRENCY = 5;
@@ -22,7 +23,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function fetchHtml(url: string): Promise<string | null> {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'text/html' } });
+      const res = await fetchResults(url, { headers: { 'User-Agent': UA, Accept: 'text/html' } });
       if (res.status >= 500) return null; // Ultiorganizer 500s are permanent (broken view)
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.text();
@@ -276,8 +277,10 @@ export interface LegacyResult {
 export async function ingestLegacy(
   supabase: SupabaseClient,
   cfg: LegacyIngestConfig,
+  repoint = false,
 ): Promise<LegacyResult> {
   const base = cfg.base.replace(/\/$/, '');
+  await assertSeasonLocation(supabase, cfg.season, base, null, repoint);
   const url = (view: string, extra = '') =>
     `${base}/?view=${view}&season=${encodeURIComponent(cfg.season)}${extra}`;
 

@@ -14,6 +14,11 @@
 //   3. ?view=games    → games, resolved to teams by (division, name)
 //   4. ?view=gameplay → per-game box scores
 //
+// Auth (2026-11-28): the caller's bearer must work as a secret key against the
+// Auth admin API before anything runs — verify_jwt alone let any signed-in
+// user's JWT drive service-role writes here. Deployed with verify_jwt OFF like
+// its siblings, so the cron's raw sb_secret key reaches this check.
+//
 // Auto-injected by Supabase: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -55,6 +60,17 @@ function db(): SupabaseClient {
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !key) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required');
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+/** True when the bearer is a secret/service-role key for this project: only
+ *  those can call the Auth admin API. */
+async function callerHoldsSecretKey(req: Request): Promise<boolean> {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = /^Bearer\s+(\S+)$/i.exec(req.headers.get('Authorization') ?? '')?.[1];
+  if (!url || !key) return false;
+  const caller = createClient(url, key, { auth: { persistSession: false } });
+  const { error } = await caller.auth.admin.listUsers({ page: 1, perPage: 1 });
+  return !error;
 }
 
 async function fetchHtml(url: string): Promise<string | null> {
@@ -426,6 +442,9 @@ Deno.serve(async (req) => {
       status: 405,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+  if (!(await callerHoldsSecretKey(req))) {
+    return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
   }
   try {
     const body = (await req.json()) as IngestBody & {

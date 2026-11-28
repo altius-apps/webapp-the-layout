@@ -9,7 +9,7 @@
 // don't need a manual decodeURIComponent here — the segments array already
 // contains the decoded parts. We join them with '/' to form the full id.
 
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getWulGame, getWulGameBoxscore } from '@/lib/wul/data';
 import { getWulSpotlight } from '@/lib/wul/spotlight';
@@ -52,7 +52,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function WulGamePage({ params }: Props) {
   const id = params.id.join('/');
 
-  const game = await getWulGame(id).catch(() => null);
+  // undefined = lookup failed, null = no such id.
+  const game = await getWulGame(id).catch(() => undefined);
+  if (game === null) {
+    // 2026-11-27: 63 games were re-keyed from alphabetical to real away/home.
+    // Old links (cached player profiles, search indexes) carry the sides
+    // swapped; send them to the game's current id.
+    const swapped = id.replace(/^(\d{4}\/\d{4}-\d{2}-\d{2}\/)([A-Z]+)-vs-([A-Z]+)$/, '$1$3-vs-$2');
+    if (swapped !== id && (await getWulGame(swapped).catch(() => null))) permanentRedirect(`/wul/g/${swapped}`);
+  }
   if (!game) notFound();
 
   const boxscore = await getWulGameBoxscore(game).catch(() => ({ away: [], home: [] }));
