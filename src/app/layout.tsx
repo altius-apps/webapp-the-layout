@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata, Viewport } from 'next';
-import { Antonio, Inter, Inter_Tight } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { ThemeBootstrap } from '@/components/theme-bootstrap';
 import { AuthProvider } from '@/lib/auth/auth-provider';
@@ -9,23 +9,26 @@ import { FavoritesOnboardingModal } from '@/components/favorites/favorites-onboa
 import { MobileBottomNav } from '@/components/mobile-bottom-nav';
 import { NavHistoryTracker } from '@/lib/nav-history';
 
-const interTight = Inter_Tight({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+// Self-hosted (2026-11-28): next/font/google fetches from Google at build
+// time, and a bad Google response crashed a Vercel build. These are Google's
+// own latin variable files, so rendering is unchanged.
+const interTight = localFont({
+  src: './fonts/inter-tight-latin-var.woff2',
+  weight: '400 800',
   variable: '--font-tight',
   display: 'swap',
 });
 
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+const inter = localFont({
+  src: './fonts/inter-latin-var.woff2',
+  weight: '400 700',
   variable: '--font-sans',
   display: 'swap',
 });
 
-const antonio = Antonio({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+const antonio = localFont({
+  src: './fonts/antonio-latin-var.woff2',
+  weight: '400 700',
   variable: '--font-display',
   display: 'swap',
 });
