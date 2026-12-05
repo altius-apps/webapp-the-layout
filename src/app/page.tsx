@@ -185,10 +185,11 @@ export default async function HomePage() {
         competitionLevels: ['COLLEGE_D1', 'COLLEGE_D3'],
         nameFilter: isCollegeChampionshipsName,
       }),
-      // USAU Club series stages (sectionals, regionals) that started in the
-      // last 60 days — a finished stage gets one "Recent results" row.
+      // USAU Club series stages that started in the last year — a finished
+      // Regionals gets one "Recent results" row. A year so the window never
+      // cuts a stage's early weekends off while its row is still showing.
       listSeriesStages({
-        startFrom: usauToday(new Date(now.getTime() - 60 * 86400_000)),
+        startFrom: usauToday(new Date(now.getTime() - 365 * 86400_000)),
         startTo: usauToday(now),
         levels: ['CLUB'],
       }),
@@ -351,10 +352,28 @@ export default async function HomePage() {
   const usauPhase = usauClubSeasonPhase(usauMajors, usauUpcomingEvents, now);
   const collegePhase = usauCollegeSeasonPhase(usauCollege, usauUpcomingEvents, now);
 
+  // ── Recent results ⇄ Season complete rotation (Hunter, 2026-12-04) ──────────
+  // In-season leagues own "Recent results". While NO league is in season, the
+  // one whose final is newest stays there (its latest results are the freshest
+  // on the page) instead of getting a Season complete card. The moment any
+  // league starts, the holdover rotates to Season complete like the rest.
+  const recentPhases = [
+    ['ufa', ufaPhase],
+    ['usau', usauPhase],
+    ['pul', pulPhase],
+    ['wul', wulPhase],
+  ] as const;
+  const holdover = recentPhases.some(([, p]) => p.phase === 'in-season')
+    ? null
+    : ([...recentPhases]
+        .filter(([, p]) => p.phase === 'complete')
+        .sort(([, a], [, b]) => (b.lastFinalDate ?? '').localeCompare(a.lastFinalDate ?? ''))[0]?.[0] ?? null);
+
   // ── "Season complete" carousel pages ────────────────────────────────────────
   // Order: UFA → USAU (Club, College) → PUL → WUL → WFDF. A league contributes
-  // only while its phase is `complete`; each section resolves to null when the
-  // data can't back a card, so a null page never leaves a dead dot.
+  // only while its phase is `complete` and it isn't the Recent results
+  // holdover; each section resolves to null when the data can't back a card,
+  // so a null page never leaves a dead dot.
   const wfdfSeasonCards = (wfdfSeasonRes.status === 'fulfilled' ? wfdfSeasonRes.value : []).filter(
     (card) => wfdfEventPhase(card, now).phase === 'complete',
   );
@@ -375,11 +394,11 @@ export default async function HomePage() {
   ]);
 
   const ufaSeasonNode =
-    ufaPhase.phase === 'complete'
+    ufaPhase.phase === 'complete' && holdover !== 'ufa'
       ? UfaSeasonCompleteSection({ card: getUfaSeasonCompleteCard(ufaTitleSeasonGames(ufaPhasePool), standings) })
       : null;
   const usauSeasonNode =
-    usauPhase.phase === 'complete'
+    usauPhase.phase === 'complete' && holdover !== 'usau'
       ? UsauSeasonCompleteSection({ card: getUsauSeasonCompleteCard(usauMajors) })
       : null;
   const collegeSeasonNode =
@@ -387,11 +406,11 @@ export default async function HomePage() {
       ? UsauSeasonCompleteSection({ card: getUsauCollegeSeasonCompleteCard(usauCollege) })
       : null;
   const pulSeasonNode =
-    pulPhase.phase === 'complete' && pulSeason
+    pulPhase.phase === 'complete' && holdover !== 'pul' && pulSeason
       ? PulSeasonCompleteSection({ season: pulSeason, playoffs: pulRecentFour, standings: pulStandings })
       : null;
   const wulSeasonNode =
-    wulPhase.phase === 'complete' && wulSeason
+    wulPhase.phase === 'complete' && holdover !== 'wul' && wulSeason
       ? WulSeasonCompleteSection({ season: wulSeason, playoffs: wulRecentFour, standings: wulStandings })
       : null;
 
@@ -407,31 +426,32 @@ export default async function HomePage() {
     })),
   ];
 
-  // ── "Recent results" cards — in-season leagues only ─────────────────────────
-  // A finished season lives in the "Season complete" card instead (its playoff
-  // rows carry the same results), so no league appears in both sections.
-  // USAU rows: the latest Club majors plus any FINISHED series stage, newest
-  // first — one "2026 USAU Sectionals" row stands in for its 27 sections.
+  // ── "Recent results" cards ──────────────────────────────────────────────────
+  // In-season leagues plus the holdover (see the rotation above); every other
+  // finished season lives in its "Season complete" card instead.
+  // USAU rows: the latest flighted Club tournaments (TCT majors + Nationals)
+  // plus a FINISHED Regionals as one row, newest first. Sectionals is not
+  // flighted, so it has no row. Up to 8 (two columns on desktop, 4 on mobile).
   const usauTodayIso = usauToday(now);
   const usauFinishedStages = (usauSeriesRes.status === 'fulfilled' ? usauSeriesRes.value : []).filter(
-    (s) => s.endDate != null && s.endDate < usauTodayIso,
+    (s) => s.stage === 'club-regionals' && s.endDate != null && s.endDate < usauTodayIso,
   );
   const usauRecentCards: UsauFeedCard[] = [
     ...usauFinishedStages.map((s) => ({ kind: 'series' as const, ...s })),
-    ...usauMajors.slice(0, 4).map((m) => ({ kind: 'event' as const, ...m })),
+    ...usauMajors.slice(0, 8).map((m) => ({ kind: 'event' as const, ...m })),
   ]
     .sort(
       (a, b) =>
         (b.endDate ?? '').localeCompare(a.endDate ?? '') ||
         (a.kind === 'series' ? 0 : 1) - (b.kind === 'series' ? 0 : 1),
     )
-    .slice(0, 4);
+    .slice(0, 8);
 
   const recentResultCards = RecentResultsCards({
-    ufaGames: ufaPhase.phase === 'in-season' ? recent : [],
-    usauMajors: usauPhase.phase === 'in-season' ? usauRecentCards : [],
-    pulGames: pulPhase.phase === 'in-season' ? pulRecentFour : [],
-    wulGames: wulPhase.phase === 'in-season' ? wulRecentFour : [],
+    ufaGames: ufaPhase.phase === 'in-season' || holdover === 'ufa' ? recent : [],
+    usauMajors: usauPhase.phase === 'in-season' || holdover === 'usau' ? usauRecentCards : [],
+    pulGames: pulPhase.phase === 'in-season' || holdover === 'pul' ? pulRecentFour : [],
+    wulGames: wulPhase.phase === 'in-season' || holdover === 'wul' ? wulRecentFour : [],
   });
 
   // "Top of the league" — every IN-SEASON league's current table (a finished

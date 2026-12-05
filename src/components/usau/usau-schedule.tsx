@@ -163,6 +163,11 @@ function EventCard({ event }: { event: UsauEventCard }) {
                   {FLIGHT_LABELS[event.flight]}
                 </span>
               )}
+              {event.isCancelled && (
+                <span className="shrink-0 text-[9px] font-bold tracking-[0.14em] uppercase font-tight text-live bg-live/10 rounded-full px-2 py-0.5">
+                  Cancelled
+                </span>
+              )}
             </span>
             {event.teamCount > 0 && (
               <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-accent font-tight whitespace-nowrap">

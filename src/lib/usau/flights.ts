@@ -77,6 +77,13 @@ const FLIGHT_RULES: FlightRule[] = [
     any: ['nationals', 'championship'],
     none: ['open', 'world', 'wucc', 'regional', 'sectional', 'college'],
   },
+  // Club Nationals' usual title has no "club": "USA Ultimate National
+  // Championships" (2014–2022, and 2026 again).
+  {
+    flight: 'triple-crown',
+    any: ['national championship'],
+    none: ['open', 'world', 'wucc', 'regional', 'sectional', 'college'],
+  },
   // Pro Championships (the season-ending TCT pro event).
   { flight: 'triple-crown', all: ['pro', 'championship'] },
 

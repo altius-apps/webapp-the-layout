@@ -15,6 +15,7 @@ import { namesMatch, surnameForPrefilter } from '@/lib/name-match';
 import { loadNameAliases } from '@/lib/name-aliases';
 import { supabaseUrl, supabaseAnonKey } from '@/lib/supabase/env';
 import { flightForName, FLIGHT_LABELS, tournamentSeriesKey, type Flight } from '@/lib/usau/flights';
+import { stripCancelledSuffix } from '@/lib/usau/cancelled';
 import { usauTeamLogo } from '@/lib/usau/team-logo';
 import { statesForEventName } from '@/lib/usau/regions';
 import { isUnhealthyError } from '@/lib/supabase/health';
@@ -123,6 +124,9 @@ export interface UsauEventCard {
    * shows every division's banner.
    */
   winner: { name: string; kind: 'champion' | 'pool-leader' } | null;
+  /** usau_events.is_cancelled — set by readers that render the label; `name`
+   *  is then stripped of USAU's "-cancelled" suffix. */
+  isCancelled?: boolean;
 }
 
 export type CompetitionLevel =
@@ -875,7 +879,7 @@ export async function getCurrentEvent(opts?: {
 
   let windowQ = db
     .from('usau_events')
-    .select('id, usau_slug, name, start_date, end_date, competition_level')
+    .select('id, usau_slug, name, start_date, end_date, competition_level, is_cancelled')
     // Series members compete as ONE stage candidate each (added below).
     .is('series_stage', null)
     .gte('start_date', windowBack)
@@ -896,6 +900,8 @@ export async function getCurrentEvent(opts?: {
     start_date: string | null;
     end_date: string | null;
     competition_level: string | null;
+    /** Absent on series-stage candidates. */
+    is_cancelled?: boolean;
   };
   let events: EventRow[] = (windowEvents ?? []) as EventRow[];
 
@@ -1122,7 +1128,8 @@ export async function getCurrentEvent(opts?: {
   const isInProgress = (e: EventRow) => {
     const start = e.start_date ?? '';
     const end = endOf(e);
-    return start !== '' && start <= today && end >= today;
+    // A cancelled event is never live — it must not take the slide all weekend.
+    return !e.is_cancelled && start !== '' && start <= today && end >= today;
   };
   const inProgress = events.filter(isInProgress).sort(byWeekendThenFlight(true));
   const inProgressIds = new Set(inProgress.map((e) => e.id));
@@ -1150,9 +1157,11 @@ export async function getCurrentEvent(opts?: {
   // by a flipped comparator — so mid-September (Sectionals done, Regionals
   // nine days out) the hero showed an August 8 local tournament.
   const weekAgo = usauToday(new Date(now.getTime() - 7 * 86400_000));
+  // A cancelled event stays a candidate (the slide shows it as "Cancelled",
+  // Hunter 2026-12-04) but sorts behind every real upcoming event.
   const upcoming = events
     .filter((e) => notLive(e) && endOf(e) >= today)
-    .sort(byWeekendThenFlight(false));
+    .sort((a, b) => Number(!!a.is_cancelled) - Number(!!b.is_cancelled) || byWeekendThenFlight(false)(a, b));
   const justPlayed = events
     .filter((e) => notLive(e) && hasGames(e) && startOf(e) >= weekAgo && startOf(e) <= today)
     .sort(byWeekendThenFlight(true));
@@ -1365,6 +1374,8 @@ export async function listNextUpcomingEvents(limit = 5): Promise<UpcomingUsauEve
       .in('competition_level', FLAGSHIP_LEVELS)
       // Series members roll up into their stage row below.
       .is('series_stage', null)
+      // Cancelled events never appear in Up next (Hunter, 2026-12-04).
+      .eq('is_cancelled', false)
       .gte('end_date', today)
       .lte('start_date', windowForward)
       .order('start_date', { ascending: true }),
@@ -4236,7 +4247,10 @@ export interface UsauEventSeries {
 export interface UsauEventSummary {
   id: string;
   slug: string;
+  /** Without USAU's "-cancelled" suffix when isCancelled. */
   name: string;
+  /** usau_events.is_cancelled — for a merged series, every member. */
+  isCancelled: boolean;
   season: number;
   startDate: string | null;
   endDate: string | null;
@@ -4473,12 +4487,13 @@ function dropUnfedUpstreamRounds(games: EventGameRow[]): EventGameRow[] {
 
 const EVENT_COLUMNS =
   'id, usau_slug, name, season, start_date, end_date, city, state, venue_tz, venue, competition_level, url, ' +
-  'series_stage, series_tier, series_division, series_group_name, series_group_key';
+  'series_stage, series_tier, series_division, series_group_name, series_group_key, is_cancelled';
 
 export interface UsauEventRow {
   id: string;
   usau_slug: string;
   name: string;
+  is_cancelled: boolean;
   season: number;
   start_date: string | null;
   end_date: string | null;
@@ -4968,7 +4983,7 @@ export async function listUsauScheduleUpcoming(
   const [{ data, error }, stages, { count: priorCount, error: priorError }] = await Promise.all([
     db
       .from('usau_events')
-      .select('id, usau_slug, name, season, start_date, end_date, city, state, competition_level, url')
+      .select('id, usau_slug, name, season, start_date, end_date, city, state, competition_level, url, is_cancelled')
       .eq('season', season)
       .in('competition_level', levels)
       .is('series_stage', null)
@@ -5029,7 +5044,7 @@ export async function listUsauScheduleUpcoming(
       event: {
         id: e.id,
         slug: e.usau_slug,
-        name: e.name,
+        name: e.is_cancelled ? stripCancelledSuffix(e.name) : e.name,
         season: e.season,
         startDate: e.start_date,
         endDate: e.end_date,
@@ -5040,6 +5055,7 @@ export async function listUsauScheduleUpcoming(
         url: e.url ?? null,
         flight: flightForName(e.name),
         winner: null,
+        isCancelled: e.is_cancelled,
       },
     })),
   ];
@@ -5314,7 +5330,8 @@ export async function loadUsauEvent(resolved: ResolvedUsauEvent): Promise<UsauEv
     return {
       id: anchor.id,
       slug: anchor.usau_slug,
-      name: anchor.name,
+      name: anchor.is_cancelled ? stripCancelledSuffix(anchor.name) : anchor.name,
+      isCancelled: anchor.is_cancelled,
       season: anchor.season,
       startDate: anchor.start_date,
       endDate: anchor.end_date,
@@ -5342,6 +5359,7 @@ export async function loadUsauEvent(resolved: ResolvedUsauEvent): Promise<UsauEv
     id: anchor.id,
     slug: anchor.series_group_key as string,
     name: groupName,
+    isCancelled: rows.every((r) => r.is_cancelled),
     season: anchor.season,
     startDate: starts[0] ?? null,
     endDate: ends[ends.length - 1] ?? null,

@@ -3296,6 +3296,7 @@ export type Database = {
           event_type: Database["public"]["Enums"]["usau_event_type"]
           flight_rank: number | null
           id: string
+          is_cancelled: boolean
           is_sanctioned: boolean
           last_scraped_at: string | null
           last_scraped_status: string | null
@@ -3323,6 +3324,7 @@ export type Database = {
           end_date?: string | null
           event_type?: Database["public"]["Enums"]["usau_event_type"]
           id?: string
+          is_cancelled?: boolean
           is_sanctioned?: boolean
           last_scraped_at?: string | null
           last_scraped_status?: string | null
@@ -3345,6 +3347,7 @@ export type Database = {
           end_date?: string | null
           event_type?: Database["public"]["Enums"]["usau_event_type"]
           id?: string
+          is_cancelled?: boolean
           is_sanctioned?: boolean
           last_scraped_at?: string | null
           last_scraped_status?: string | null

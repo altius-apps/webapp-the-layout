@@ -115,6 +115,7 @@ export default async function UsauEventPage({ params }: Props) {
     event.competitionLevel,
     event.season,
     event.flight ? FLIGHT_LABELS[event.flight] : null,
+    event.isCancelled ? 'Cancelled' : null,
   ]
     .filter(Boolean)
     .join(' · ');

@@ -8,8 +8,9 @@
 // Exports RecentResultsCards — 0-4 labeled card nodes (UFA, USAU, PUL, WUL,
 // in that order) for page.tsx to hand to StandingsCarousel: a swipe row on
 // mobile, a balanced grid on desktop. Each card renders only when it has
-// data; page.tsx only passes a league's data while its season-phase is
-// `in-season` (a finished season moves to the "Season complete" card).
+// data; page.tsx passes a league's data while it's `in-season`, or while it's
+// the newest-finished league and nothing else is in season (the holdover);
+// any other finished season moves to the "Season complete" card.
 
 import Link from 'next/link';
 import type { UfaGame } from '@/lib/ufa/types';
@@ -55,17 +56,24 @@ export function RecentResultsCards({
     });
   }
   if (usauMajors.length > 0) {
+    // Alone, the card spans the desktop row: rows 5–8 fill a second column
+    // (column-major, 4 per column), hidden below lg. Beside other leagues'
+    // cards it's ~255px wide, so it stays at 4.
+    const lone = ufaGames.length === 0 && pulGames.length === 0 && wulGames.length === 0;
+    const rows = usauMajors.slice(0, lone ? 8 : 4);
     cards.push({
       label: 'USAU',
       node: (
         <CardShell key="usau" pill="USAU">
-          {usauMajors.slice(0, 4).map((m, i) =>
-            m.kind === 'series' ? (
-              <UsauSeriesRow key={m.id} series={m} first={i === 0} />
-            ) : (
-              <UsauMajorRow key={m.slug} major={m} first={i === 0} />
-            ),
-          )}
+          <div className={rows.length > 4 ? 'lg:grid lg:grid-flow-col lg:grid-rows-4 lg:grid-cols-2 lg:gap-x-10' : undefined}>
+            {rows.map((m, i) =>
+              m.kind === 'series' ? (
+                <UsauSeriesRow key={m.id} series={m} first={i % 4 === 0} desktopOnly={i >= 4} />
+              ) : (
+                <UsauMajorRow key={m.slug} major={m} first={i % 4 === 0} desktopOnly={i >= 4} />
+              ),
+            )}
+          </div>
         </CardShell>
       ),
     });
@@ -183,7 +191,15 @@ function TrophyIcon() {
   );
 }
 
-function UsauMajorRow({ major, first }: { major: UsauMajorWithChampions; first: boolean }) {
+function UsauMajorRow({
+  major,
+  first,
+  desktopOnly,
+}: {
+  major: UsauMajorWithChampions;
+  first: boolean;
+  desktopOnly: boolean;
+}) {
   const champLine =
     major.champions.length === 0
       ? major.cancelledFinals?.length
@@ -201,7 +217,8 @@ function UsauMajorRow({ major, first }: { major: UsauMajorWithChampions; first: 
     <Link
       href={`/usau/events/${major.slug}`}
       className={[
-        'flex items-center gap-2 py-[11px]',
+        desktopOnly ? 'hidden lg:flex' : 'flex',
+        'items-center gap-2 py-[11px]',
         first ? '' : 'border-t border-hairline',
         'hover:opacity-80 transition-opacity',
       ].join(' ')}
@@ -237,12 +254,21 @@ function UsauMajorRow({ major, first }: { major: UsauMajorWithChampions; first: 
 
 // A finished series stage — "2026 USAU Sectionals · 27 sections" — standing in
 // for its member tournaments; opens the stage's results list.
-function UsauSeriesRow({ series, first }: { series: UsauSeriesStageCard; first: boolean }) {
+function UsauSeriesRow({
+  series,
+  first,
+  desktopOnly,
+}: {
+  series: UsauSeriesStageCard;
+  first: boolean;
+  desktopOnly: boolean;
+}) {
   return (
     <Link
       href={seriesListHref('scores', series)}
       className={[
-        'flex items-center gap-2 py-[11px]',
+        desktopOnly ? 'hidden lg:flex' : 'flex',
+        'items-center gap-2 py-[11px]',
         first ? '' : 'border-t border-hairline',
         'hover:opacity-80 transition-opacity',
       ].join(' ')}

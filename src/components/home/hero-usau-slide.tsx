@@ -36,13 +36,19 @@ export function HeroUsauSlide({ event, pill = 'USAU Tournament' }: HeroUsauSlide
       subline={`${levelLabel}${location ? ` · ${location}` : ''}`}
       title={event.name}
       badge={
-        event.flight && (
+        event.isCancelled ? (
+          <div className="inline-flex items-center self-start px-2.5 py-1 rounded-full font-mono text-[9px] font-bold tracking-[0.14em] uppercase bg-live text-white">
+            Cancelled
+          </div>
+        ) : (
+          event.flight && (
           <div
             className="inline-flex items-center self-start px-2.5 py-1 rounded-full font-mono text-[9px] font-bold tracking-[0.14em] uppercase"
             style={{ color: '#5A8CF0', background: 'rgba(29,94,204,0.22)' }}
           >
             {event.flight.replace('-', ' ')}
           </div>
+          )
         )
       }
       meta={

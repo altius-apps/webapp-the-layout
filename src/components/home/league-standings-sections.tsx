@@ -11,6 +11,7 @@
 //   WFDF       top-3 per division when ≤ 3 divisions (WUCC/WJUC = 9), else the
 //              champion per division capped at WFDF_MAX_CHAMPION_ROWS + "+N more"
 
+import { Fragment } from 'react';
 import Link from 'next/link';
 import type { PulStandingRow } from '@/lib/pul/data';
 import type { WulStandingRow } from '@/lib/wul/data';
@@ -30,7 +31,8 @@ import type {
 
 /** Above this many divisions a WFDF card shows champions only. */
 const WFDF_TOP3_MAX_DIVISIONS = 3;
-/** Champions-only WFDF cards cap here with a "+N more divisions" footer. */
+/** Champions-only WFDF cards cap here below lg with a "+N more divisions"
+ *  footer; desktop has room for every division. */
 const WFDF_MAX_CHAMPION_ROWS = 8;
 
 // ─── Shared chrome ───────────────────────────────────────────────────────────
@@ -598,8 +600,8 @@ export function WfdfSeasonCompleteSection({ card }: { card: WfdfSeasonCompleteCa
   if (card.champions.length === 0) return null;
   const href = `/wfdf/events/${card.slug}`;
   const showPodium = card.divisionCount <= WFDF_TOP3_MAX_DIVISIONS;
-  const rows = showPodium ? card.placements : card.champions.slice(0, WFDF_MAX_CHAMPION_ROWS);
-  const overflow = showPodium ? 0 : card.champions.length - rows.length;
+  const rows = showPodium ? card.placements : card.champions;
+  const overflow = showPodium ? 0 : Math.max(0, rows.length - WFDF_MAX_CHAMPION_ROWS);
   // Rows arrive division-ordered; bucket consecutive rows of one division.
   const groups: Array<{ division: string; rows: typeof rows }> = [];
   for (const row of rows) {
@@ -615,7 +617,14 @@ export function WfdfSeasonCompleteSection({ card }: { card: WfdfSeasonCompleteCa
       href={href}
       footer={
         overflow > 0 ? (
-          <FooterLink href={href} label={`+${overflow} more division${overflow === 1 ? '' : 's'}`} />
+          <>
+            <div className="lg:hidden">
+              <FooterLink href={href} label={`+${overflow} more division${overflow === 1 ? '' : 's'}`} />
+            </div>
+            <div className="hidden lg:block">
+              <FooterLink href={href} label="Full results" />
+            </div>
+          </>
         ) : (
           <FooterLink href={href} label="Full results" />
         )
@@ -644,17 +653,25 @@ export function WfdfSeasonCompleteSection({ card }: { card: WfdfSeasonCompleteCa
         // Champions only (4+ divisions): one row per division with the
         // division on the record line — a caption per single row doubled the
         // card's height (WMUCC was the tallest card, 2026-09-11).
-        rows.map((row, i) => (
-          <PlacementRow
-            key={row.teamId}
-            i={i}
-            href={`/wfdf/teams/${row.teamId}`}
-            mark={<WfdfFlag countryCode={row.countryCode} size={18} />}
-            name={row.name}
-            record={[row.record, shortDivisionLabel(row.division)].filter(Boolean).join(' · ')}
-            pill={<ChampionPill />}
-          />
-        ))
+        rows.map((row, i) => {
+          const placement = (
+            <PlacementRow
+              i={i}
+              href={`/wfdf/teams/${row.teamId}`}
+              mark={<WfdfFlag countryCode={row.countryCode} size={18} />}
+              name={row.name}
+              record={[row.record, shortDivisionLabel(row.division)].filter(Boolean).join(' · ')}
+              pill={<ChampionPill />}
+            />
+          );
+          return i < WFDF_MAX_CHAMPION_ROWS ? (
+            <Fragment key={row.teamId}>{placement}</Fragment>
+          ) : (
+            <div key={row.teamId} className="hidden lg:contents">
+              {placement}
+            </div>
+          );
+        })
       )}
     </SeasonCardShell>
   );
