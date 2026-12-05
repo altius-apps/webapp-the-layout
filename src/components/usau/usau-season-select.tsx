@@ -11,7 +11,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { PillSelect } from '@/components/pill-select';
 import { listSeasons } from '@/lib/usau/data';
 import { parseLevelParam } from '@/lib/league';
-import { defaultSeason, pickSeason, usauSeasonLeague } from '@/lib/season-windows';
+import { defaultResultsSeason, pickSeason, usauSeasonLeague } from '@/lib/season-windows';
 
 const ALL = 'all' as const;
 
@@ -36,7 +36,7 @@ export function UsauSeasonSelect() {
   const raw = searchParams.get('season');
   const paramSeason = Number(raw);
   const fallback =
-    pickSeason(seasons, defaultSeason(usauSeasonLeague(parseLevelParam(searchParams.get('level'))))) ?? seasons[0];
+    pickSeason(seasons, defaultResultsSeason(usauSeasonLeague(parseLevelParam(searchParams.get('level'))))) ?? seasons[0];
   const current: number | typeof ALL =
     raw === ALL ? ALL : seasons.includes(paramSeason) ? paramSeason : fallback;
 

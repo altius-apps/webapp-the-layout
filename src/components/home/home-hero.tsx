@@ -25,6 +25,8 @@ import { starredEventKey, starredGameKey } from '@/lib/favorites/starred-feed';
 export interface KeyedSlide {
   key: string;
   node: ReactNode;
+  /** A cancelled USAU event: keeps its slide but never leads the carousel. */
+  cancelled?: boolean;
 }
 
 export function HomeHero({ slides }: { slides: KeyedSlide[] }) {
@@ -49,7 +51,11 @@ export function HomeHero({ slides }: { slides: KeyedSlide[] }) {
     ...heroEvents.map((item) => {
       const key = starredEventKey(item);
       if (item.league === 'usau') {
-        return { key, node: <HeroUsauSlide key={key} event={item.event} pill="★ Starred · USAU" /> };
+        return {
+          key,
+          node: <HeroUsauSlide key={key} event={item.event} pill="★ Starred · USAU" />,
+          cancelled: item.event.isCancelled,
+        };
       }
       if (item.league === 'wfdf') {
         return { key, node: <HeroWfdfSlide key={key} event={item.event} pill="★ Starred · WFDF" /> };
@@ -59,7 +65,10 @@ export function HomeHero({ slides }: { slides: KeyedSlide[] }) {
   ];
 
   const shown = new Set(starred.map((s) => s.key));
-  const all = [...starred, ...slides.filter((s) => !shown.has(s.key))];
+  // Cancelled events go to the back, stars included (sort is stable).
+  const all = [...starred, ...slides.filter((s) => !shown.has(s.key))].sort(
+    (a, b) => Number(!!a.cancelled) - Number(!!b.cancelled),
+  );
 
   // Re-key on membership change so the carousel restarts at the first slide
   // (the newest star) instead of holding a now-shifted index.

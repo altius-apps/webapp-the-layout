@@ -335,10 +335,17 @@ function UsauMajorCard({ major }: { major: UsauMajorWithChampions }) {
 // One card for a whole stage ("2026 USAU Sectionals") on the results feed, in
 // place of its per-division member events; opens the stage's tournament list.
 
+/** Names listed on a stage card before "+N more" (Hunter, 2026-12-05): 27 Club
+ *  sections and ~40 College conferences don't all need to show. */
+const SERIES_GROUP_NAME_CAP = 16;
+
 function UsauSeriesCard({ card }: { card: UsauSeriesStageCard }) {
   const dateRange = formatDateRange(card.startDate, card.endDate);
   const inProgress = (card.endDate ?? card.startDate ?? '') >= usauToday();
   const unit = `${seriesUnitNoun(card.stage)}s`;
+  const groupNames = card.groupNames ?? [];
+  const shownNames = groupNames.slice(0, SERIES_GROUP_NAME_CAP);
+  const hiddenNames = groupNames.length - shownNames.length;
   return (
     <Link
       href={seriesListHref('scores', card)}
@@ -357,6 +364,21 @@ function UsauSeriesCard({ card }: { card: UsauSeriesStageCard }) {
           <span className="font-mono text-[10px] text-faint tracking-[0.06em]">{dateRange}</span>
         )}
       </div>
+      {/* Desktop has the room the champion rows take on the neighbouring card. */}
+      {groupNames.length > 0 && (
+        <p className="hidden lg:block font-tight text-[11px] leading-[1.6] text-muted">
+          {/* Lines break only between names, never inside "North New England". */}
+          {shownNames.map((name, i) => (
+            <React.Fragment key={name}>
+              <span className="whitespace-nowrap">
+                {name}
+                {(i < shownNames.length - 1 || hiddenNames > 0) && ' ·'}
+              </span>{' '}
+            </React.Fragment>
+          ))}
+          {hiddenNames > 0 && <span className="whitespace-nowrap text-faint">+{hiddenNames} more</span>}
+        </p>
+      )}
       <div className="mt-auto flex items-center justify-between gap-3">
         <span className="font-mono text-[9.5px] text-faint tracking-[0.1em] uppercase">
           {seriesUnitLabel(card.stage, card.groupCount)} · {inProgress ? 'In progress' : 'Complete'}

@@ -22,7 +22,7 @@ import {
   type UsauSeriesStage,
 } from '@/lib/league';
 import { parseFlightsParam } from '@/lib/usau/flights';
-import { defaultSeason, pickSeason, usauSeasonLeague } from '@/lib/season-windows';
+import { defaultResultsSeason, pickSeason, usauSeasonLeague } from '@/lib/season-windows';
 import { PageShell } from '@/components/page-shell';
 import { PulScores } from '@/components/pul/pul-scores';
 import { getPulCurrentSeason } from '@/lib/pul/data';
@@ -166,5 +166,5 @@ const MAX_USAU_PAGE = 200;
 async function resolveUsauSeason(param: string | undefined, level: UsauLevel): Promise<number | null> {
   const seasons = await listUsauSeasonsCached();
   const parsed = parseInt(param ?? '', 10);
-  return seasons.includes(parsed) ? parsed : pickSeason(seasons, defaultSeason(usauSeasonLeague(level)));
+  return seasons.includes(parsed) ? parsed : pickSeason(seasons, defaultResultsSeason(usauSeasonLeague(level)));
 }

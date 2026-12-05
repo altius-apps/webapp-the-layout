@@ -40,7 +40,8 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     label: 'USAU',
     abbr: 'USAU',
     subtitle: 'USA Ultimate',
-    href: '/scores?league=usau',
+    // Drills down to the division (level) picker first, then Scores.
+    href: '/usau',
     img: '/USAU-logo.png',
   },
   {

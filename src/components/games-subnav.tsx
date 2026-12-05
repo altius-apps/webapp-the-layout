@@ -164,6 +164,9 @@ const LEAGUE_PREFIXES = [
 ];
 
 function isLeaguePage(pathname: string): boolean {
+  // /usau itself is the division picker: the tabs only apply once a division
+  // is chosen (they'd otherwise point at Club, or at UFA by path inference).
+  if (pathname === '/usau') return false;
   return LEAGUE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 

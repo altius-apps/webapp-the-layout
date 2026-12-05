@@ -24,6 +24,7 @@ import { UsauFlightSelect } from '@/components/usau/usau-flight-select';
 import { UsauSeasonSelect } from '@/components/usau/usau-season-select';
 import { UsauFilterButton, UsauFilterRow } from '@/components/usau/usau-filter-button';
 import { UsauSeriesStageList } from '@/components/usau/usau-series-cards';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 
 interface FeedPageProps {
   games: UfaGame[];
@@ -131,17 +132,16 @@ function UsauFeed({
   const searchParams = useSearchParams();
   const cards = page.cards;
 
-  // Non-default filters, for the Filters badge. `level` defaults to CLUB,
-  // `flight` is absent when "all flights", `season` absent when latest —
-  // anything else counts as applied.
+  // Non-default filters, for the Filters badge. `flight` is absent when "all
+  // flights", `season` absent when latest — anything else counts as applied.
+  // The level is the division chosen on /usau, not a filter: it neither counts
+  // nor clears (Clear on College D-I used to bounce to Club).
   const usauFilterCount =
-    (searchParams.get('level') ? 1 : 0) +
     (searchParams.get('flight') ? 1 : 0) +
     (searchParams.get('season') ? 1 : 0);
 
   const clearUsauFilters = useCallback(() => {
     const params = new URLSearchParams(searchParams.toString());
-    params.delete('level');
     params.delete('flight');
     params.delete('season');
     params.delete('page');
@@ -183,6 +183,8 @@ function UsauFeed({
       {/* Stacked header: eyebrow row → title row → filters row. Each on its own
           line so nothing wraps awkwardly on mobile. (The "All tournaments" link
           was removed — the mega-menu already offers the full schedule.) */}
+      {/* Back up to the division picker this page drills down from. */}
+      <Breadcrumbs crumbs={[{ label: 'USAU', href: '/usau' }, { label: levelLabel(level) }]} />
       <div className="flex flex-col gap-3 mb-5 lg:mb-7">
         <span className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-accent font-sans whitespace-nowrap">
           USAU · {levelLabel(level)} · Recent Results

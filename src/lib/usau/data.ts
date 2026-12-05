@@ -2571,6 +2571,7 @@ export async function recentUsauTournamentPage(
         groupCount: r.group_count,
       }),
     );
+  await attachGroupNames(db, stageCards);
   const eventIds = eventRows.map((e) => e.event_id as string);
   const { championsByEvent, cancelledKeys } = await championsForEvents(
     db,
@@ -4564,6 +4565,9 @@ export interface UsauSeriesStageCard {
   endDate: string | null;
   /** Merged tournaments in the stage: 27 sections, 8 regions. */
   groupCount: number;
+  /** Club sections / regions and College conferences / regions by short name
+   *  ("Big Sky"), A–Z. Scores feed only; the card lists them on desktop. */
+  groupNames?: string[];
 }
 
 /** One card on the USAU results feed: a tournament, or a whole series stage. */
@@ -4599,6 +4603,52 @@ function seriesStageCard(s: Omit<UsauSeriesStageCard, 'id' | 'name'>): UsauSerie
     id: `${s.stage}:${s.season}:${s.level}`,
     name: seriesStageName(s.stage, s.level, s.season),
   };
+}
+
+const NAMED_GROUP_STAGES: readonly UsauSeriesStage[] = [
+  'club-sectionals',
+  'club-regionals',
+  'college-conferences',
+  'college-regionals',
+];
+
+/** "2026 Washington/BC Sectional Championship" → "Washington/BC";
+ *  "2026 Big Sky D-I College Conferences" → "Big Sky";
+ *  "2026 Colonial Developmental College Conferences" → "Colonial (Dev)". */
+function seriesGroupShortName(name: string): string {
+  return name
+    .replace(/^\d{4}\s+/, '')
+    .replace(/\s+(Club\s+)?(Sectional|Regional) Championships?$/i, '')
+    .replace(/\s+D-I{1,3} College (Conferences|Regionals)$/i, '')
+    .replace(/\s+Developmental College (Conferences|Regionals)$/i, ' (Dev)');
+}
+
+/** Fills groupNames on the Club Sectionals / Regionals and College Conferences
+ *  / Regionals cards in place. One read per card (≤ 10 per page, each ≤ ~100
+ *  member rows), so no request nears the 1000-row cap. */
+async function attachGroupNames(db: DB, cards: UsauSeriesStageCard[]): Promise<void> {
+  await Promise.all(
+    cards
+      .filter((c) => NAMED_GROUP_STAGES.includes(c.stage))
+      .map(async (card) => {
+        const { data } = await db
+          .from('usau_events')
+          .select('series_group_key, series_group_name')
+          .eq('season', card.season)
+          .eq('series_stage', card.stage)
+          .in('series_tier', seriesTiersFor([card.level]));
+        const names = new Map<string, string>();
+        for (const r of data ?? []) {
+          if (r.series_group_key && r.series_group_name) {
+            names.set(r.series_group_key, seriesGroupShortName(r.series_group_name));
+          }
+        }
+        // Developmental groups after the main division's.
+        card.groupNames = [...new Set(names.values())].sort(
+          (a, b) => Number(a.endsWith(' (Dev)')) - Number(b.endsWith(' (Dev)')) || a.localeCompare(b),
+        );
+      }),
+  );
 }
 
 /** Levels → the series tiers that roll up into them (Developmental college

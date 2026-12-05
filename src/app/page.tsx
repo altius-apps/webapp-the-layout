@@ -508,6 +508,8 @@ export default async function HomePage() {
     // week. With no game to show (off-season, two weeks past the final) the
     // slide is dropped — unless it would be the ONLY slide, in which case it
     // renders the EmptyHero off-season card so the carousel never goes empty.
+    // A cancelled event doesn't count: it never leads, so the off-season card
+    // fronts it.
     ...(playoffSlate.length > 0
       ? playoffSlate.map(({ game: pg, label }) => ({
           key: `ufa:${pg.gameID}`,
@@ -521,7 +523,17 @@ export default async function HomePage() {
             />
           ),
         }))
-      : gotwGame || !(allStarGame || usauEvent || usauSeries || collegeEvent || collegeSeries || wfdfEvent || pulFeatured || wulFeatured)
+      : gotwGame ||
+          !(
+            allStarGame ||
+            (usauEvent && !usauEvent.isCancelled) ||
+            usauSeries ||
+            (collegeEvent && !collegeEvent.isCancelled) ||
+            collegeSeries ||
+            wfdfEvent ||
+            pulFeatured ||
+            wulFeatured
+          )
         ? [
             {
               key: gotwGame ? `ufa:${gotwGame.gameID}` : 'ufa:empty',
@@ -556,7 +568,9 @@ export default async function HomePage() {
       : null,
     // USAU — Club then College tournament cards, each null when its level has
     // no current event.
-    usauEvent ? { key: `usau:${usauEvent.slug}`, node: <HeroUsauSlide key="usau" event={usauEvent} /> } : null,
+    usauEvent
+      ? { key: `usau:${usauEvent.slug}`, node: <HeroUsauSlide key="usau" event={usauEvent} />, cancelled: usauEvent.isCancelled }
+      : null,
     usauSeries
       ? {
           key: `usau-series:${usauSeries.id}`,
@@ -564,7 +578,11 @@ export default async function HomePage() {
         }
       : null,
     collegeEvent
-      ? { key: `usau:${collegeEvent.slug}`, node: <HeroUsauSlide key="usau-college" event={collegeEvent} /> }
+      ? {
+          key: `usau:${collegeEvent.slug}`,
+          node: <HeroUsauSlide key="usau-college" event={collegeEvent} />,
+          cancelled: collegeEvent.isCancelled,
+        }
       : null,
     collegeSeries
       ? {

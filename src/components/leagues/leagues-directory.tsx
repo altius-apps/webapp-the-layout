@@ -5,14 +5,15 @@
 // "Every league" strip (src/components/home/leagues-strip.tsx) so this page
 // never drifts from it.
 
-import { LEAGUE_ROWS, LeagueMark } from '@/components/home/leagues-strip';
+import { LEAGUE_ROWS, LeagueMark, type LeagueRow } from '@/components/home/leagues-strip';
 import Link from 'next/link';
 
-export function LeaguesDirectory() {
+/** `rows` — the USAU division picker (/usau) reuses the same list. */
+export function LeaguesDirectory({ rows = LEAGUE_ROWS }: { rows?: LeagueRow[] }) {
   return (
     <div className="bg-surface rounded-card-lg shadow-card p-2">
-      {LEAGUE_ROWS.map((row, index) => {
-        const isLast = index === LEAGUE_ROWS.length - 1;
+      {rows.map((row, index) => {
+        const isLast = index === rows.length - 1;
         return (
           <Link
             key={row.id}

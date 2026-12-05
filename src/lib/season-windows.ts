@@ -39,6 +39,16 @@ export function defaultSeason(league: SeasonLeague, now: Date = new Date()): num
   return m > flip.month || (m === flip.month && d >= flip.day) ? season : season - 1;
 }
 
+/** The season a RESULTS view (Scores) defaults to: never past the current
+ *  calendar year, since a season that hasn't started has no results. Only
+ *  College differs from defaultSeason — through December it stays on this
+ *  year's results while its schedule already shows next season (Hunter,
+ *  2026-12-05). */
+export function defaultResultsSeason(league: SeasonLeague, now: Date = new Date()): number {
+  const year = Number(now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).slice(0, 4));
+  return Math.min(defaultSeason(league, now), year);
+}
+
 /** The newest of `available` at or before `target`; the oldest if all are later. */
 export function pickSeason(available: readonly number[], target: number): number | null {
   let pick: number | null = null;
