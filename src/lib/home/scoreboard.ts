@@ -8,6 +8,8 @@
 import type { UfaGame } from '@/lib/ufa/types';
 import { teamMeta } from '@/lib/ufa/teams';
 import { gameUiState, formatStartDateShort } from '@/lib/ufa/format';
+import { isAllStarGame, ufaPlayoffGames } from '@/lib/ufa/game-of-the-week';
+import { ufaTitleSeasonGames } from '@/lib/home/season-phase';
 import type { PulGame } from '@/lib/pul/data';
 import type { WulGame } from '@/lib/wul/data';
 
@@ -79,13 +81,16 @@ const segs = (id: string) => id.split('/').map(encodeURIComponent).join('/');
 
 const ts = (g: UfaGame) => (g.startTimestamp ? new Date(g.startTimestamp).getTime() : 0);
 
-function ufaItem(g: UfaGame): ScoreboardItem {
+const UFA_ROUND_TAG: Record<string, string | undefined> = { championship: 'CHAMPIONSHIP', semifinal: 'SEMI' };
+
+function ufaItem(g: UfaGame, round?: string): ScoreboardItem {
   const st = gameUiState(g);
   const away = teamMeta(g.awayTeamID);
   const home = teamMeta(g.homeTeamID);
   const scored = st.isLive || st.isFinal;
-  const week = g.week ?? '';
-  const tag = /semi/i.test(week) ? 'SEMI' : /champ|final/i.test(week) ? 'CHAMPIONSHIP' : undefined;
+  // The UFA API labels playoff weeks numerically ('week-16'), so the round
+  // comes from the structural bracket read (ufaPlayoffGames), not the label.
+  const tag = round ? UFA_ROUND_TAG[round] : undefined;
   return {
     id: `ufa:${g.gameID}`,
     href: `/g/${g.gameID}`,
@@ -111,7 +116,9 @@ function ufaItem(g: UfaGame): ScoreboardItem {
 
 /** Live first, then the next few upcoming, then the latest finals. */
 export function ufaScoreboard(pool: UfaGame[], upcoming: UfaGame[]): ScoreboardItem[] {
-  const usable = pool.filter((g) => !gameUiState(g).isCancelled);
+  // The all-star exhibition has its own hero slide; keep it off the strip.
+  const usable = pool.filter((g) => !gameUiState(g).isCancelled && !isAllStarGame(g));
+  const rounds = new Map(ufaPlayoffGames(ufaTitleSeasonGames(usable)).map((p) => [p.game.gameID, p.round as string]));
   const live = usable.filter((g) => gameUiState(g).isLive).sort((a, b) => ts(a) - ts(b));
   const finals = usable
     .filter((g) => gameUiState(g).isFinal)
@@ -122,7 +129,7 @@ export function ufaScoreboard(pool: UfaGame[], upcoming: UfaGame[]): ScoreboardI
   for (const g of [...live, ...upcoming.slice(0, 3), ...finals]) {
     if (seen.has(g.gameID)) continue;
     seen.add(g.gameID);
-    out.push(ufaItem(g));
+    out.push(ufaItem(g, rounds.get(g.gameID)));
   }
   return out.slice(0, 6);
 }
