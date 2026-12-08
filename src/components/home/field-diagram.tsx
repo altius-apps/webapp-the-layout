@@ -171,3 +171,16 @@ export function HeroGlows({ id, awayColor, homeColor }: { id: string; awayColor:
     </svg>
   );
 }
+
+/** Broadcast-style team color bars along a game slide's bottom edge: away
+ *  color on the left half, home on the right, split by a short slant. Uses
+ *  the same per-team colors as HeroGlows so the slide reads as one matchup. */
+export function HeroTeamBars({ awayColor, homeColor }: { awayColor: string; homeColor: string }) {
+  return (
+    <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[6px] flex pointer-events-none">
+      <span className="flex-1" style={{ background: awayColor }} />
+      <span className="w-[14px] -mx-[7px] skew-x-[-30deg] bg-[#0E1622] relative z-10" />
+      <span className="flex-1" style={{ background: homeColor }} />
+    </div>
+  );
+}

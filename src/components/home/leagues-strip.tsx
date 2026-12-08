@@ -19,6 +19,9 @@ export interface LeagueRow {
   href: string | null; // null = coming soon / disabled
   /** Logo image in /public. When set, shown instead of the abbr monogram. */
   img?: string;
+  /** League identity color: the same one its hero slide uses. Drawn as the
+   *  tile's top band (desktop) or left tick (mobile), and on the scoreboard. */
+  color?: string;
 }
 
 // UFA and USAU use ?league=ufa / ?league=usau query params.
@@ -34,6 +37,7 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     subtitle: 'Ultimate Frisbee Association',
     href: '/scores?league=ufa',
     img: '/UFA-red.png',
+    color: 'rgb(var(--accent))',
   },
   {
     id: 'usau',
@@ -43,6 +47,7 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     // Drills down to the division (level) picker first, then Scores.
     href: '/usau',
     img: '/USAU-logo.png',
+    color: '#173A7A',
   },
   {
     id: 'wul',
@@ -51,6 +56,7 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     subtitle: 'Western Ultimate League',
     href: '/scores?league=wul',
     img: '/WUL-logo.jpeg',
+    color: '#F5A623',
   },
   {
     id: 'pul',
@@ -59,6 +65,7 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     subtitle: 'Premier Ultimate League',
     href: '/scores?league=pul',
     img: '/PUL.webp',
+    color: '#1EC98B',
   },
   {
     id: 'wfdf',
@@ -68,6 +75,7 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     // Event-based league — lands on the Worlds event browser, not /scores.
     href: '/wfdf/events',
     img: '/WFDF_Logo.webp',
+    color: '#0A5486',
   },
   {
     id: 'euf',
@@ -77,6 +85,7 @@ export const LEAGUE_ROWS: LeagueRow[] = [
     // Event-based like WFDF — lands on the event browser, not /scores.
     href: '/euf/events',
     img: '/EUF_Logo.webp',
+    color: '#2B2A6E',
   },
 ];
 
@@ -119,6 +128,10 @@ export function LeaguesStrip() {
 function LeagueTile({ row }: { row: LeagueRow }) {
   const inner = (
     <>
+      {/* League color band across the top edge, like a broadcast league tab. */}
+      {row.color && (
+        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[4px]" style={{ background: row.color }} />
+      )}
       {/* Nudged down so the mark optically centres on the abbr line rather than
           sitting flush with the tile's top padding. */}
       <span className="mt-0.5 flex-shrink-0">
@@ -146,7 +159,7 @@ function LeagueTile({ row }: { row: LeagueRow }) {
     // No min-width: the grid sets the track width, and a min-w here would
     // overflow the row at narrower desktop sizes. items-start + min-h keeps
     // one-line and two-line tiles aligned.
-    'flex items-start gap-3 min-h-[62px] px-3.5 py-3 rounded-card-sm text-ink',
+    'relative overflow-hidden flex items-start gap-3 min-h-[62px] px-3.5 pt-[15px] pb-3 rounded-card-sm text-ink',
     // White fill (bg-surface = #FFF in light, theme-aware in broadcast) with a
     // subtle grey hairline border at rest — calmer than the orange outline it
     // replaced. Orange is reserved for the hover cue below, so the resting
@@ -178,6 +191,9 @@ function LeagueTile({ row }: { row: LeagueRow }) {
 function LeagueRowMobile({ row, isLast }: { row: LeagueRow; isLast: boolean }) {
   const inner = (
     <>
+      {row.color && (
+        <span aria-hidden="true" className="w-[4px] self-stretch rounded-full flex-shrink-0 -mr-1" style={{ background: row.color }} />
+      )}
       <LeagueMark abbr={row.abbr} img={row.img} disabled={!row.href} size={40} />
       <div className="flex-1 min-w-0">
         <div className={['text-[15px] font-bold font-tight leading-tight truncate', row.href ? 'text-ink' : 'text-faint'].join(' ')}>

@@ -11,7 +11,7 @@ import Link from 'next/link';
 import type { UfaGame } from '@/lib/ufa/types';
 import { teamMeta, type TeamMeta } from '@/lib/ufa/teams';
 import { gameUiState, formatStartCompact } from '@/lib/ufa/format';
-import { HeroFieldLines, HeroGlows } from './field-diagram';
+import { HeroFieldLines, HeroGlows, HeroTeamBars } from './field-diagram';
 import { TeamLogo } from '@/components/team-logo';
 
 interface HeroGameCardProps {
@@ -85,6 +85,9 @@ export function HeroGameCard({ game, awayRecord, homeRecord, eyebrow, awayMeta, 
     eyebrow ?? (state.isLive ? 'Live now' : state.isUpcoming ? 'Game of the week' : 'Recent result');
   const whenLabel = state.isUpcoming ? formatStartCompact(game).toUpperCase() : null;
   const statusLine = state.isLive ? 'LIVE' : state.isFinal ? 'FINAL' : 'UPCOMING';
+  // Live and final games show the score in place of the team name (the name
+  // drops to the mono line), matching the PUL/WUL slides.
+  const scored = state.isLive || state.isFinal;
 
   return (
     <article
@@ -93,6 +96,7 @@ export function HeroGameCard({ game, awayRecord, homeRecord, eyebrow, awayMeta, 
     >
       {/* Two team-color glows, one per side — real UFA team colors. */}
       <HeroGlows id={`ufa-${game.gameID}`} awayColor={awayGlow} homeColor={homeGlow} />
+      <HeroTeamBars awayColor={awayGlow} homeColor={homeGlow} />
       <HeroFieldLines color="rgba(255,255,255,0.05)" accent={ACCENT} />
 
       <div className="relative flex-1 flex flex-col justify-between gap-4">
@@ -128,6 +132,9 @@ export function HeroGameCard({ game, awayRecord, homeRecord, eyebrow, awayMeta, 
             abbr={away.abbr}
             name={away.name ?? game.awayTeamName}
             rec={awayRecord ?? '—'}
+            score={scored ? game.awayScore : null}
+            winner={state.isFinal && state.awayWin}
+            loser={state.isFinal && state.homeWin}
           />
           <div className="flex flex-col items-center gap-1.5 sm:gap-2">
             <span
@@ -148,6 +155,9 @@ export function HeroGameCard({ game, awayRecord, homeRecord, eyebrow, awayMeta, 
             abbr={home.abbr}
             name={home.name ?? game.homeTeamName}
             rec={homeRecord ?? '—'}
+            score={scored ? game.homeScore : null}
+            winner={state.isFinal && state.homeWin}
+            loser={state.isFinal && state.awayWin}
             align="right"
           />
         </div>
@@ -200,6 +210,9 @@ function GameTeam({
   abbr,
   name,
   rec,
+  score = null,
+  winner = false,
+  loser = false,
   align = 'left',
 }: {
   /** Full identity for the side — the caller resolves it (teamMeta or an
@@ -209,12 +222,16 @@ function GameTeam({
   abbr: string;
   name: string;
   rec: string;
+  score?: number | null;
+  winner?: boolean;
+  loser?: boolean;
   align?: 'left' | 'right';
 }) {
   const right = align === 'right';
   return (
     <div
       className={`flex items-center gap-2.5 sm:gap-5 min-w-0 ${right ? 'flex-row-reverse text-right' : 'text-left'}`}
+      style={{ opacity: loser ? 0.55 : 1 }}
     >
       <span className="inline-flex rounded-full overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.25)] flex-shrink-0 sm:hidden">
         <TeamLogo team={meta} size={56} />
@@ -229,10 +246,20 @@ function GameTeam({
         >
           {abbr}
         </div>
-        <div className="font-display italic font-bold text-[24px] sm:text-[50px] leading-[0.9] tracking-[-0.03em] my-1 truncate pr-[0.14em] pb-[0.14em] -mb-[0.14em]">
-          {name}
-        </div>
-        <span className="font-mono text-[11px] sm:text-[13px] font-bold" style={{ color: 'rgba(255,255,255,0.9)' }}>
+        {score !== null ? (
+          <div
+            className="font-display italic font-bold text-[32px] sm:text-[56px] leading-[0.9] tracking-[-0.03em] my-1 tabular"
+            style={{ color: winner ? ACCENT : TEXT }}
+          >
+            {score}
+          </div>
+        ) : (
+          <div className="font-display italic font-bold text-[24px] sm:text-[50px] leading-[0.9] tracking-[-0.03em] my-1 truncate pr-[0.14em] pb-[0.14em] -mb-[0.14em]">
+            {name}
+          </div>
+        )}
+        <span className="font-mono text-[11px] sm:text-[13px] font-bold truncate block" style={{ color: 'rgba(255,255,255,0.9)' }}>
+          {score !== null && <span className="hidden sm:inline">{name} · </span>}
           {rec}
         </span>
       </div>

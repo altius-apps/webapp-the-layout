@@ -96,6 +96,8 @@ import { getPulStandingsCached, getWulStandingsCached } from '@/lib/cached-reade
 import { StandoutsCarousel } from '@/components/home/standouts-carousel';
 import { getStandoutPerformances } from '@/lib/home/standouts';
 import { SiteFooter } from '@/components/site-footer';
+import { ScoreboardStrip } from '@/components/home/scoreboard-strip';
+import { ufaScoreboard, pulScoreboard, wulScoreboard, type ScoreboardGroup } from '@/lib/home/scoreboard';
 import { usauToday } from '@/lib/today';
 
 // 5 min: home data (standouts/scores blocks) only moves when crons ingest, and
@@ -599,10 +601,28 @@ export default async function HomePage() {
   ];
   const slides = slideCandidates.filter((s): s is KeyedSlide => s !== null);
 
+  // ESPN-style scoreboard strip: every league's latest games in one band under
+  // the rail. Built only from data already fetched above (no extra reads), and
+  // a dormant league is left out so the strip never shows a stale season.
+  const scoreboardGroups: ScoreboardGroup[] = [
+    ufaPhase.phase !== 'dormant'
+      ? { league: 'UFA', logo: '/UFA-red.png', color: 'rgb(var(--accent))', href: '/scores?league=ufa', items: ufaScoreboard(ufaPhasePool, upNext) }
+      : null,
+    pulPhase.phase !== 'dormant'
+      ? { league: 'PUL', logo: '/PUL.webp', color: '#1EC98B', href: '/scores?league=pul', items: pulScoreboard(pulRecentFour, pulFeatured) }
+      : null,
+    wulPhase.phase !== 'dormant'
+      ? { league: 'WUL', logo: '/WUL-logo.jpeg', color: '#F5A623', href: '/scores?league=wul', items: wulScoreboard(wulRecentFour, wulFeatured) }
+      : null,
+  ].filter((g): g is ScoreboardGroup => g !== null);
+
   return (
     <div className="min-h-screen bg-bg text-ink pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+96px)] lg:pb-0">
       {/* Global top rail — app switching + logo + account (untouched) */}
       <AppRail />
+
+      {/* ESPN-style scoreboard: latest games across leagues, logos first. */}
+      <ScoreboardStrip groups={scoreboardGroups} />
 
       {/* 1. Full-width hero carousel — starred items lead for signed-in users */}
       <div className="px-5 lg:px-10 pt-6 lg:pt-8">

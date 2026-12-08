@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import type { PulGame } from '@/lib/pul/data';
 import { PulTeamLogo } from '@/components/pul-team-logo';
-import { HeroFieldLines, HeroGlows } from './field-diagram';
+import { HeroFieldLines, HeroGlows, HeroTeamBars } from './field-diagram';
 
 const BASE = '#0E1622';
 const TEXT = '#FFFFFF';
@@ -61,6 +61,7 @@ export function HeroPulSlide({ game, eyebrow }: HeroPulSlideProps) {
       style={{ background: BASE, color: TEXT }}
     >
       <HeroGlows id={`pul-${game.id}`} awayColor={awayGlow} homeColor={homeGlow} />
+      <HeroTeamBars awayColor={awayGlow} homeColor={homeGlow} />
       <HeroFieldLines color="rgba(255,255,255,0.05)" accent={PUL_ACCENT} />
 
       <div className="relative flex-1 flex flex-col justify-between gap-4">

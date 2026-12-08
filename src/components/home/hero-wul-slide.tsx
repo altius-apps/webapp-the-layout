@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import type { WulGame, WulGameTeamSide } from '@/lib/wul/data';
 import { WulTeamLogo } from '@/components/wul-team-logo';
-import { HeroFieldLines, HeroGlows } from './field-diagram';
+import { HeroFieldLines, HeroGlows, HeroTeamBars } from './field-diagram';
 
 const BASE = '#0E1622';
 const TEXT = '#FFFFFF';
@@ -44,6 +44,7 @@ export function HeroWulSlide({ game, eyebrow }: HeroWulSlideProps) {
       style={{ background: BASE, color: TEXT }}
     >
       <HeroGlows id={`wul-${game.id}`} awayColor={awayGlow} homeColor={homeGlow} />
+      <HeroTeamBars awayColor={awayGlow} homeColor={homeGlow} />
       <HeroFieldLines color="rgba(255,255,255,0.05)" accent={WUL_ACCENT} />
 
       <div className="relative flex-1 flex flex-col justify-between gap-4">
